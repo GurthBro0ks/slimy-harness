@@ -546,14 +546,19 @@ def _launch_tmux_session(session_name, worktree_path, agent_cmd, prompt_path, lo
         return False, f"tmux launch exception: {e}"
 
 
+DEFAULT_POLL_SECONDS = 2
+
+
 def _poll_tmux_done(session_name, timeout_minutes, poll_interval_seconds):
     """Block until tmux session ends or timeout. Return (done, reason)."""
-    deadline = time.time() + (timeout_minutes * 60)
-    while time.time() < deadline:
+    deadline = time.monotonic() + (timeout_minutes * 60)
+    while time.monotonic() < deadline:
         if subprocess.run(["tmux", "has-session", "-t", session_name],
                           capture_output=True).returncode != 0:
             return True, "session_ended"
-        time.sleep(poll_interval_seconds)
+        remaining = deadline - time.monotonic()
+        if remaining > 0:
+            time.sleep(min(remaining, poll_interval_seconds))
     return False, "timeout"
 
 
@@ -674,9 +679,11 @@ def main(argv=None):
                         help="Agent CLI to invoke inside the tmux session.")
     parser.add_argument("--tmux-prefix", default="goal",
                         help="Prefix for tmux session name (suffix: <feature>-attempt-N).")
-    parser.add_argument("--poll-interval-seconds", type=int, default=30,
-                        help="Seconds between tmux has-session polls.")
+    parser.add_argument("--poll-interval-seconds", type=int, default=DEFAULT_POLL_SECONDS,
+                        help="Seconds between tmux has-session polls (default: %(default)s).")
     args = parser.parse_args(argv)
+    if args.poll_interval_seconds < 1:
+        parser.error("--poll-interval-seconds must be positive")
 
     # ---- MODE GATING (Phase 2 safety) ----
     if args.dry_run and args.live_dispatch:
