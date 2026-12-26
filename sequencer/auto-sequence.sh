@@ -811,7 +811,7 @@ if [ "$LOOP_MODE" = "1" ]; then
 
     loop_log "Waiting for agent session '$AGENT_SESSION' to finish..."
     while tmux has-session -t "$AGENT_SESSION" 2>/dev/null; do
-      sleep 30
+      sleep 2  # Match goal_runner.py completion polling.
     done
     loop_log "Agent session '$AGENT_SESSION' finished."
 
